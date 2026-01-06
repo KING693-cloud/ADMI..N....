@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NICE Chat Admin Panel</title>
+<link rel="icon" href="images(1).jpeg" type="image/jpeg">
+<style>
+body, html{margin:0;padding:0;font-family:Arial,sans-serif;background:#f0f2f5;height:100%;width:100%;}
+header{padding:15px;background:#34B7F1;color:white;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:100;}
+header h1{margin:0;font-size:22px;}
+.tabs{display:flex;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,0.1);}
+.tabs button{flex:1;padding:12px;font-size:16px;border:none;background:#eee;cursor:pointer;transition:0.3s;}
+.tabs button.active{background:#34B7F1;color:white;}
+.container{padding:15px;overflow:auto;height:calc(100vh - 112px);} /* full height minus header & tabs */
+.search{margin-bottom:10px;}
+.search input{width:100%;padding:10px;border-radius:25px;border:1px solid #ccc;}
+.table{width:100%;border-collapse:collapse;margin-top:10px;}
+.table th,.table td{padding:10px;text-align:left;border-bottom:1px solid #ddd;}
+.button{padding:8px 12px;border:none;border-radius:6px;cursor:pointer;font-weight:bold;transition:0.3s;}
+.button.delete{background:#FF5252;color:white;}
+.button.ban{background:#FF9800;color:white;}
+.button.unban{background:#34B7F1;color:white;}
+.button.open-chat{background:#25D366;color:white;}
+.loading{display:flex;justify-content:center;align-items:center;height:100px;}
+.roller{border:4px solid #f3f3f3;border-top:4px solid #34B7F1;border-radius:50%;width:25px;height:25px;animation:spin 1s linear infinite;}
+@keyframes spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);justify-content:center;align-items:center;z-index:9999;flex-direction:column;}
+.modal-content{background:#ECE5DD;width:95%;height:90%;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative;}
+.modal-header{display:flex;justify-content:space-between;align-items:center;padding:10px;background:#34B7F1;color:white;}
+.modal-header h2{margin:0;font-size:18px;}
+.modal-body{flex:1;overflow-y:auto;padding:10px;background:#fff;display:flex;flex-direction:column;}
+#chatBody .message{padding:8px;margin:5px;border-radius:10px;max-width:75%;word-wrap:break-word;}
+.message.self{background:#DCF8C6;align-self:flex-end;}
+.message.other{background:#fff;align-self:flex-start;}
+.message img{max-width:200px;border-radius:8px;margin-top:5px;cursor:pointer;}
+.message video{max-width:250px;border-radius:8px;margin-top:5px;}
+.message audio{width:200px;margin-top:5px;}
+.close-btn{position:absolute;top:5px;right:5px;background:#FF5252;color:white;border:none;padding:5px 10px;border-radius:5px;cursor:pointer;font-weight:bold;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>NICE Chat Admin Panel</h1>
+  <span>Logged in as Admin</span>
+</header>
+
+<div class="tabs">
+  <button id="tabGroups" class="active">All Groups</button>
+  <button id="tabUsers">All Users</button>
+  <button id="tabForgot">Forgot PIN Requests</button>
+</div>
+
+<div class="container">
+
+  <!-- GROUPS TAB -->
+  <div id="groupsTab">
+    <div class="search">
+      <input type="text" id="groupSearch" placeholder="Search groups by name or code">
+    </div>
+    <div class="loading" id="groupsLoading"><div class="roller"></div></div>
+    <table class="table" id="groupsTable">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="selectAllGroups"></th>
+          <th>Name</th>
+          <th>Code</th>
+          <th>Admin</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <button class="button delete" id="deleteSelectedGroups">Delete Selected</button>
+  </div>
+
+  <!-- USERS TAB -->
+  <div id="usersTab" style="display:none;">
+    <div class="search">
+      <input type="text" id="userSearch" placeholder="Search users by name or phone">
+    </div>
+    <div class="loading" id="usersLoading"><div class="roller"></div></div>
+    <table class="table" id="usersTable">
+      <thead>
+        <tr>
+          <th>Pic</th>
+          <th>Name</th>
+          <th>Phone</th>
+          <th>PIN</th>
+          <th>Ban/Unban</th>
+          <th>Delete</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- FORGOT PIN TAB -->
+  <div id="forgotTab" style="display:none;">
+    <div class="search">
+      <input type="text" id="forgotSearch" placeholder="Search forgot PIN requests by phone">
+    </div>
+    <div class="loading" id="forgotLoading"><div class="roller"></div></div>
+    <table class="table" id="forgotTable">
+      <thead>
+        <tr>
+          <th>Pic</th>
+          <th>Phone</th>
+          <th>Last Request</th>
+          <th>Delete Account</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+</div>
+
+<!-- CHAT MODAL -->
+<div class="modal" id="chatModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2 id="chatTitle"></h2>
+      <button class="close-btn" id="chatCloseBtn">Close</button>
+    </div>
+    <div class="modal-body" id="chatBody">
+      <div class="loading"><div class="roller"></div>Loading messages...</div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js";
+import { getFirestore, collection, getDocs, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyB0UlT0KzzDfBchubvm5noKk7k4UlH52VM",
+    authDomain: "nice-chat-aaee5.firebaseapp.com",
+    projectId: "nice-chat-aaee5",
+    storageBucket: "nice-chat-aaee5.appspot.com",
+    messagingSenderId: "717368271513",
+    appId: "1:717368271513:web:47452e93114b7c502dce08"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// TAB SWITCHING
+const tabs={'Groups':'groupsTab','Users':'usersTab','Forgot':'forgotTab'};
+document.getElementById('tabGroups').onclick=()=>switchTab('Groups');
+document.getElementById('tabUsers').onclick=()=>switchTab('Users');
+document.getElementById('tabForgot').onclick=()=>switchTab('Forgot');
+
+function switchTab(tab){ 
+  Object.keys(tabs).forEach(t=>{
+    document.getElementById('tab'+t).classList.remove('active');
+    document.getElementById(tabs[t]).style.display='none';
+  });
+  document.getElementById('tab'+tab).classList.add('active');
+  document.getElementById(tabs[tab]).style.display='block';
+}
+
+// ------------------ LOAD GROUPS ------------------
+const groupsTableBody=document.querySelector('#groupsTable tbody');
+const groupsLoading=document.getElementById('groupsLoading');
+async function loadGroups(){
+  groupsLoading.style.display='flex';
+  groupsTableBody.innerHTML='';
+  const snapshot = await getDocs(collection(db,'groups'));
+  snapshot.forEach(docSnap=>{
+    const g=docSnap.data(); g.id=docSnap.id;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><input type="checkbox" class="groupCheck" data-id="${g.id}"></td>
+                    <td>${g.name}</td>
+                    <td>${g.code}</td>
+                    <td>${g.adminName} (${g.adminPhone})</td>
+                    <td><button class="button open-chat">Open Chat</button></td>`;
+    tr.querySelector('.open-chat').onclick=()=>openChat(g);
+    groupsTableBody.appendChild(tr);
+  });
+  groupsLoading.style.display='none';
+}
+loadGroups();
+
+// DELETE SELECTED GROUPS
+document.getElementById('deleteSelectedGroups').onclick=async()=>{
+  const checked=document.querySelectorAll('.groupCheck:checked');
+  if(!checked.length) return alert("Select groups first");
+  if(!confirm("Are you sure you want to delete selected groups? This wipes all messages & media.")) return;
+  for(const c of checked){ await deleteDoc(doc(db,'groups',c.dataset.id)); }
+  loadGroups();
+}
+
+// ------------------ LOAD USERS ------------------
+const usersTableBody=document.querySelector('#usersTable tbody');
+const usersLoading=document.getElementById('usersLoading');
+async function loadUsers(){
+  usersLoading.style.display='flex';
+  usersTableBody.innerHTML='';
+  const snapshot = await getDocs(collection(db,'users'));
+  snapshot.forEach(docSnap=>{
+    const u=docSnap.data(); u.id=docSnap.id;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><img src="${u.profilePic||'https://via.placeholder.com/40'}" width="40" height="40" style="border-radius:50%;object-fit:cover"></td>
+                    <td>${u.username}</td>
+                    <td>${u.phone}</td>
+                    <td>${u.code||'N/A'}</td>
+                    <td><button class="button ${u.ban?'unban':'ban'}">${u.ban?'Unban':'Ban'}</button></td>
+                    <td><button class="button delete">Delete</button></td>`;
+    tr.querySelector('.ban,.unban').onclick=async()=>{ await updateDoc(doc(db,'users',u.id),{ban:!u.ban}); loadUsers(); }
+    tr.querySelector('.delete').onclick=async()=>{ if(confirm("Delete this user account permanently?")){ await deleteDoc(doc(db,'users',u.id)); loadUsers(); } }
+    usersTableBody.appendChild(tr);
+  });
+  usersLoading.style.display='none';
+}
+loadUsers();
+
+// ------------------ LOAD FORGOT PIN ------------------
+const forgotTableBody=document.querySelector('#forgotTable tbody');
+const forgotLoading=document.getElementById('forgotLoading');
+async function loadForgot(){
+  forgotLoading.style.display='flex';
+  forgotTableBody.innerHTML='';
+  const snapshot = await getDocs(collection(db,'forgotPinRequests'));
+  snapshot.forEach(docSnap=>{
+    const r=docSnap.data(); r.id=docSnap.id;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><img src="${r.profilePic||'https://via.placeholder.com/40'}" width="40" height="40" style="border-radius:50%;object-fit:cover"></td>
+                    <td>${r.phone}</td>
+                    <td>${r.requestedAt?.toDate().toLocaleString()||''}</td>
+                    <td><button class="button delete">Delete Account</button></td>`;
+    tr.querySelector('.delete').onclick=async()=>{
+      if(confirm("Delete this user account permanently?")){ 
+        await deleteDoc(doc(db,'users',r.phone));
+        await deleteDoc(doc(db,'forgotPinRequests',r.id));
+        loadForgot();
+      }
+    }
+    forgotTableBody.appendChild(tr);
+  });
+  forgotLoading.style.display='none';
+}
+loadForgot();
+
+// ------------------ CHAT MODAL ------------------
+const chatModal=document.getElementById('chatModal');
+const chatTitle=document.getElementById('chatTitle');
+const chatBody=document.getElementById('chatBody');
+const chatCloseBtn=document.getElementById('chatCloseBtn');
+
+chatCloseBtn.onclick=()=>{ chatModal.style.display='none'; chatBody.innerHTML=''; }
+
+async function openChat(group){
+  chatModal.style.display='flex';
+  chatTitle.textContent=`${group.name} (Read-Only)`;
+  chatBody.innerHTML='<div class="loading"><div class="roller"></div>Loading messages...</div>';
+
+  try{
+    const msgsSnap=await getDocs(collection(db,"groups",group.code,"messages"));
+    chatBody.innerHTML='';
+    msgsSnap.forEach(m=>{
+      const md=m.data();
+      const mDiv=document.createElement('div');
+      mDiv.className='message '+(md.phone? 'other':'self');
+      let content=`<b>${md.username||'User'}</b><br>`;
+      if(md.text) content+=md.text+'<br>';
+      mDiv.innerHTML=content;
+      if(md.media && md.mediaType?.startsWith('image/')){
+        const img=document.createElement('img'); img.src=md.media; img.onclick=()=>window.open(md.media,'_blank'); mDiv.appendChild(img);
+      }
+      if(md.media && md.mediaType?.startsWith('video/')){
+        const video=document.createElement('video'); video.src=md.media; video.controls=true; mDiv.appendChild(video);
+      }
+      if(md.media && md.mediaType?.startsWith('audio/')){
+        const audio=document.createElement('audio'); audio.src=md.media; audio.controls=true; mDiv.appendChild(audio);
+      }
+      chatBody.appendChild(mDiv);
+    });
+    chatBody.scrollTop=chatBody.scrollHeight;
+  } catch(e){ chatBody.innerHTML='<p style="text-align:center;color:red;">Failed to load messages.</p>'; console.error(e); }
+}
+
+// ------------------ SEARCH ------------------
+document.getElementById('groupSearch').oninput=()=>{ 
+  const val=document.getElementById('groupSearch').value.toLowerCase();
+  document.querySelectorAll('#groupsTable tbody tr').forEach(tr=>tr.style.display=tr.innerText.toLowerCase().includes(val)?'':'none');
+}
+document.getElementById('userSearch').oninput=()=>{ 
+  const val=document.getElementById('userSearch').value.toLowerCase();
+  document.querySelectorAll('#usersTable tbody tr').forEach(tr=>tr.style.display=tr.innerText.toLowerCase().includes(val)?'':'none');
+}
+document.getElementById('forgotSearch').oninput=()=>{ 
+  const val=document.getElementById('forgotSearch').value.toLowerCase();
+  document.querySelectorAll('#forgotTable tbody tr').forEach(tr=>tr.style.display=tr.innerText.toLowerCase().includes(val)?'':'none');
+}
+</script>
+
+</body>
+</html>
